@@ -69,6 +69,53 @@ npm run dev
 | 志愿者队伍 | `volunteer_team` | 志愿档案 | 队伍名称、负责人、队伍人数 |
 | 经费支出 | `fund_expend` | 经费台账 | 支出项目、资金来源、预算金额 |
 
+## 案例引用审批（宣传行动 × 违规记录复议案例）
+
+宣传行动通过独立的**案例引用审批**工作流，从 `violate_record` 违规档案的复议案例中受控领用片段，
+前端入口为侧边栏「案例引用审批」（路由 `/citation`，视图 `frontend/src/views/CitationView.vue`），
+后端为 `app/routers/citation.py` + `app/citation/`（独立 `citation_state` 表，与主仓储共用
+`runtime/workbench.sqlite3`）。
+
+### 角色与开场剧情（启动即播种，`POST /api/citation/reset` 可恢复）
+
+| 身份 | 姓名 | 权限 |
+| --- | --- | --- |
+| 宣传编辑 | 林晓宣 | 在受控入口领用授权片段、提交送审、从凭条续报新版本 |
+| 违规档案承办人/执法人员 | 孙救火（违规记录 #1 的「执法人员」） | 唯一可签发/更正本案许可、发起范围复核 |
+| 原审核员 | 沈国审 | 批准/退回指定凭条版本，查验历次送审与当时批准范围 |
+| 本案获明确委托的复核人 | 周复明 | 凭承办人委托 `ENT-20261201-01` 享有同等授权权限 |
+
+种子剧情：案例 `CITE-CASE-2026-001`（松岭东坡村三组焚烧秸秆，复议中、信息待查）发出许可
+`LIC-CITE-001` v1，含可定位地点 `FRAG-LOC-01`、当事人姓名 `FRAG-NAME-01`、匿名结论
+`FRAG-CONC-01` 三个片段；旧宣传稿凭条 `SX-20261205-001` v1 已锁定（含一处引用地点片段的
+已有图文 ITM-01）正在排队；历史凭条 `SX-20261201-007` 已由沈国审按许可 v1 批准留档。
+
+### 验收链路与关键规则
+
+1. **受控入口** `GET /api/citation/cases/{id}/fragments` 只返回当前许可中 `authorized` 的片段；
+   `POST /api/citation/claims` 领用并生成凭证，已收回片段不可领用。
+2. **授权核验**：许可签发/更正（`POST /api/citation/licenses/{id}/narrow`、
+   `POST /api/citation/scope-reviews`）只接受该违规档案承办人或本案明确委托复核人，
+   其他人返回 `403 NOT_AUTHORIZED`。
+3. **送审核对授权**：`POST /api/citation/receipts` 读取当前许可并逐段核对，版本内容与
+   许可版本一并锁定；`GET /api/citation/receipts/{no}/reopen` 从凭条重开表单并给出匿名段建议。
+4. **许可更正与范围复核**：承办提交缩小范围请求后生成许可新版本（收回地点/姓名、保留匿名结论），
+   同时生成 `SCOPE-REV-*` 复核单并列出所有仍在使用被收回片段的稿件
+   （`GET /api/citation/fragments/{fid}/usage` 也可单独核对）。
+5. **批准闸门**：`POST /api/citation/receipts/{no}/approve` 以送审时实际锁定的版本内容为依据，
+   按**当前许可**与复议待查隐私规则逐段判定；含已收回片段或姓名/可定位信息的旧稿 v1
+   批准尝试被拦截（`ok:false, code:APPROVAL_GATE_BLOCKED`），撤回片段不能随排队旧稿发布。
+6. **凭条续报**：`POST /api/citation/receipts/{no}/versions` 递交仅含匿名结论的 v2；
+   `GET .../readiness` 返回每段可发布性与 `signoff_requirements`（原审核员沈国审需重新签认）；
+   再次批准 v2 后批准范围仅含 `FRAG-CONC-01` 并留档。
+7. **回查**：`GET /api/citation/reviewer-archive/{审核员}` 返回其名下全部送审版本、
+   批准尝试与当时批准范围；凭条详情含完整事件流。
+8. **隐私红线**：复议信息待查期间，正文命中 `周某/东坡村三组` 等敏感词或引用
+   `identifying` 片段的材料一律不可批准；即使只引用匿名片段，夹带姓名/定位同样拦截。
+
+纯标准库的端到端剧情自检脚本：`python3 backend/scripts/check_citation_scenario.py`
+（需先启动后端，可用 `CITATION_BASE` 覆盖地址），覆盖上述全部 55 项断言。
+
 ## 约定
 
 - 全部模块共享`frontend/src/views/WorkbenchView.vue|tsx`和一套资源路由。

@@ -5,10 +5,12 @@
 """
 from __future__ import annotations
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.config import settings
+from app.citation.service import CitationError
 from app.routers import ROUTERS
 from app.store import store
 
@@ -21,6 +23,15 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(CitationError)
+async def citation_error_handler(_: Request, exc: CitationError) -> JSONResponse:
+    """案例引用审批的业务/权限错误统一返回 {ok:false, code, message}。"""
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"ok": False, "code": exc.code, "message": str(exc), **exc.extra},
+    )
 
 @app.get("/api/health")
 def health() -> dict[str, object]:

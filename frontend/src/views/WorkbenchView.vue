@@ -6,6 +6,14 @@
         <p class="page-desc">{{ meta.desc }}</p>
       </div>
       <div class="page-actions">
+        <RouterLink
+          v-if="meta.key === 'propaganda_camp'"
+          class="btn primary"
+          data-testid="open-citation"
+          to="/citation"
+        >
+          案例引用审批（复议案例受控领用）
+        </RouterLink>
         <button class="btn primary" data-testid="open-create" type="button" @click="openCreate">
           登记{{ meta.entity }}
         </button>
